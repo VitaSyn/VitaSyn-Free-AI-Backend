@@ -518,9 +518,8 @@ router.post('/register', async (req, res) => {
     }
 
     return res.status(201).json({
-      success: true,
-      message: 'Registration successful. Please sign in.',
-      userId,
+      ...createAppSession(newUserObj),
+      message: 'Registration successful.',
     });
   } catch (err) {
     console.error('Register error:', err);
