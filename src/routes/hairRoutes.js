@@ -1,7 +1,8 @@
 import express from 'express';
 import multer from 'multer';
 import jwt from 'jsonwebtoken';
-import { verifyHairImage, generateHairReport } from '../services/geminiService.js';
+import { verifyHairImage } from '../services/ollamaService.js';
+import { generateHairReport } from '../services/geminiService.js';
 import { saveAssessment } from '../utils/store.js';
 
 const router = express.Router();
@@ -33,7 +34,7 @@ function requireAuthenticatedUser(req, res, next) {
   }
 }
 
-function getGeminiErrorStatus(error) {
+function getAiErrorStatus(error) {
   if ([429, 503, 504].includes(error.statusCode)) return error.statusCode;
   return error.statusCode ? 502 : 500;
 }
@@ -45,15 +46,12 @@ function getGeminiErrorStatus(error) {
 router.post('/verify', upload.single('image'), async (req, res) => {
   try {
     let imageBuffer = null;
-    let mimeType = 'image/jpeg';
 
     if (req.file) {
       imageBuffer = req.file.buffer;
-      mimeType = req.file.mimetype;
     } else if (req.body?.imageBase64) {
       const parts = req.body.imageBase64.split(';base64,');
       if (parts.length === 2) {
-        mimeType = parts[0].replace('data:', '');
         imageBuffer = Buffer.from(parts[1], 'base64');
       } else {
         imageBuffer = Buffer.from(req.body.imageBase64, 'base64');
@@ -68,7 +66,7 @@ router.post('/verify', upload.single('image'), async (req, res) => {
       });
     }
 
-    const verificationResult = await verifyHairImage(imageBuffer, mimeType);
+    const verificationResult = await verifyHairImage(imageBuffer);
 
     // Log final verification result for debugging
     console.log('=== Hair Verification Final Result ===');
@@ -81,10 +79,10 @@ router.post('/verify', upload.single('image'), async (req, res) => {
     });
   } catch (error) {
     console.error('Hair verification error:', error);
-    return res.status(getGeminiErrorStatus(error)).json({
+    return res.status(getAiErrorStatus(error)).json({
       success: false,
       isHair: false,
-      message: error.message || 'Failed to verify image with Gemini.',
+      message: error.message || 'Failed to verify image with Ollama.',
     });
   }
 });
@@ -103,7 +101,6 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
       headLice = false,
       imageDescription = '',
       isHairDetected = true,
-      detectionConfidence = 95,
       language = 'en',
     } = req.body;
 
@@ -131,7 +128,6 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
         headLice: Boolean(headLice),
         imageDescription,
         isHairDetected,
-        detectionConfidence,
       },
       scores: {
         overallScore: report.healthScore,
@@ -149,7 +145,7 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
     });
   } catch (error) {
     console.error('Hair analysis error:', error);
-    return res.status(getGeminiErrorStatus(error)).json({
+    return res.status(getAiErrorStatus(error)).json({
       success: false,
       message: error.message || 'Failed to generate the hair report with Gemini.',
     });
