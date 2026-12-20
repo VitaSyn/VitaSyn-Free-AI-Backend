@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { verifyHairImage } from '../services/ollamaService.js';
 import { generateHairReport } from '../services/geminiService.js';
 import { saveAssessment } from '../utils/store.js';
+import { logError } from '../utils/logger.js';
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'vitasyn_secret_key_2025';
@@ -68,21 +69,16 @@ router.post('/verify', upload.single('image'), async (req, res) => {
 
     const verificationResult = await verifyHairImage(imageBuffer);
 
-    // Log final verification result for debugging
-    console.log('=== Hair Verification Final Result ===');
-    console.log('Verification result:', JSON.stringify(verificationResult, null, 2));
-    console.log('=====================================');
-
     return res.json({
       success: true,
       ...verificationResult,
     });
   } catch (error) {
-    console.error('Hair verification error:', error);
+    logError('Hair verification error', error);
     return res.status(getAiErrorStatus(error)).json({
       success: false,
       isHair: false,
-      message: error.message || 'Failed to verify image with Ollama.',
+      message: 'Server error',
     });
   }
 });
@@ -99,10 +95,47 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
       itching = false,
       dandruff = false,
       headLice = false,
+      hairFallIntensity,
+      hairFallDuration,
+      washFrequency,
+      oilFrequency,
+      scalpType,
+      recentTrigger,
+      rinseTemperature,
       imageDescription = '',
+      hairStage,
+      hairStageDescription = '',
       isHairDetected = true,
       language = 'en',
     } = req.body;
+
+    if (!isHairDetected || !Number.isInteger(hairStage) || hairStage < 1 || hairStage > 7) {
+      return res.status(400).json({
+        success: false,
+        message: 'A suitable hair photo with a valid visual stage (1-7) is required.',
+      });
+    }
+
+    const isValidChoice = (value, options) => options.includes(value);
+    if (
+      !isValidChoice(dryness, ['dry', 'normal', 'oily']) ||
+      !isValidChoice(growthRate, ['fast', 'medium', 'slow']) ||
+      typeof itching !== 'boolean' ||
+      typeof dandruff !== 'boolean' ||
+      typeof headLice !== 'boolean' ||
+      !isValidChoice(hairFallIntensity, ['none', 'mild', 'moderate', 'severe']) ||
+      !isValidChoice(hairFallDuration, ['under1month', '1to3months', '3to6months', 'over6months']) ||
+      !isValidChoice(washFrequency, ['0to1', '2to3', '4to5', '6to7']) ||
+      !isValidChoice(oilFrequency, ['never', 'once', '2to3', '4plus']) ||
+      !isValidChoice(scalpType, ['dry', 'normal', 'oily', 'unsure']) ||
+      typeof recentTrigger !== 'boolean' ||
+      !isValidChoice(rinseTemperature, ['cold', 'normal', 'hot'])
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please answer all hair assessment questions.',
+      });
+    }
 
     const report = await generateHairReport({
       dryness,
@@ -110,6 +143,15 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
       itching: Boolean(itching),
       dandruff: Boolean(dandruff),
       headLice: Boolean(headLice),
+      hairFallIntensity,
+      hairFallDuration,
+      washFrequency,
+      oilFrequency,
+      scalpType,
+      recentTrigger,
+      rinseTemperature,
+      hairStage,
+      hairStageDescription,
       imageDescription,
       language,
     });
@@ -126,8 +168,17 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
         itching: Boolean(itching),
         dandruff: Boolean(dandruff),
         headLice: Boolean(headLice),
+        hairFallIntensity,
+        hairFallDuration,
+        washFrequency,
+        oilFrequency,
+        scalpType,
+        recentTrigger,
+        rinseTemperature,
         imageDescription,
         isHairDetected,
+        hairStage,
+        hairStageDescription,
       },
       scores: {
         overallScore: report.healthScore,
@@ -144,10 +195,10 @@ router.post('/analyze', requireAuthenticatedUser, async (req, res) => {
       report,
     });
   } catch (error) {
-    console.error('Hair analysis error:', error);
+    logError('Hair analysis error', error);
     return res.status(getAiErrorStatus(error)).json({
       success: false,
-      message: error.message || 'Failed to generate the hair report with Gemini.',
+      message: 'Server error',
     });
   }
 });

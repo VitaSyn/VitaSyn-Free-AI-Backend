@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Assessment } from '../models/Assessment.js';
+import { logWarning } from './logger.js';
 
 // Fallback in-memory store when MongoDB is not connected
 const memoryStore = [];
@@ -36,7 +37,7 @@ export async function getAssessments(limit = 20, userId = null) {
       return await Assessment.find(query).sort({ createdAt: -1 }).limit(limit);
     }
   } catch (err) {
-    console.warn('MongoDB query fallback to memory:', err.message);
+    logWarning('MongoDB query fallback to memory', err);
   }
 
   // In-memory fallback: filter by userId if provided
@@ -53,7 +54,7 @@ export async function getAssessmentById(id) {
       if (doc) return doc;
     }
   } catch (err) {
-    console.warn('MongoDB findById fallback:', err.message);
+    logWarning('MongoDB findById fallback', err);
   }
 
   return memoryStore.find((item) => item._id === id) || null;

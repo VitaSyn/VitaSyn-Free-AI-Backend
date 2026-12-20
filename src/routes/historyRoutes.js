@@ -1,6 +1,7 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { getAssessments, getAssessmentById } from '../utils/store.js';
+import { logError } from '../utils/logger.js';
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'vitasyn_secret_key_2025';
@@ -42,11 +43,10 @@ router.get('/', extractUserId, async (req, res) => {
       data: assessments,
     });
   } catch (error) {
-    console.error('History fetch error:', error);
+    logError('History fetch error', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch assessment history.',
-      error: error.message,
+      message: 'Server error',
     });
   }
 });
@@ -69,11 +69,10 @@ router.get('/:id', async (req, res) => {
       data: item,
     });
   } catch (error) {
-    console.error('History single item error:', error);
+    logError('History single item error', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch assessment.',
-      error: error.message,
+      message: 'Server error',
     });
   }
 });

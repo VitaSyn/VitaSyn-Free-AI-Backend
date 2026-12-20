@@ -7,6 +7,7 @@ import hairRoutes from './routes/hairRoutes.js';
 import eyeRoutes from './routes/eyeRoutes.js';
 import historyRoutes from './routes/historyRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import { logError, logWarning } from './utils/logger.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -56,7 +57,7 @@ export const connectDB = async () => {
     console.log('Connected to MongoDB successfully.');
     return cachedConnection;
   } catch (err) {
-    console.warn('MongoDB connection error. Falling back to internal memory cache:', err.message);
+    logWarning('MongoDB connection error. Falling back to internal memory cache', err);
     cachedConnection = null;
     return null;
   }
@@ -106,20 +107,20 @@ app.use('/api/auth', authRoutes);
 
 // Fallback error handler
 app.use((err, req, res, next) => {
-  console.error('Unhandled server error:', err);
+  logError('Unhandled server error', err);
   res.status(500).json({
     success: false,
-    message: err.message || 'Internal server error',
+    message: 'Internal server error',
   });
 });
 
 // Error and Process Handlers
 process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err);
+  logError('Uncaught Exception', err);
 });
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+process.on('unhandledRejection', (reason) => {
+  logError('Unhandled Rejection', reason);
 });
 
 // Start server if run directly (not in test or Vercel serverless environment)

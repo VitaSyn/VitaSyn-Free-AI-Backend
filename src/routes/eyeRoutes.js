@@ -2,6 +2,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import { generateEyeReport } from '../services/geminiService.js';
 import { saveAssessment } from '../utils/store.js';
+import { logError } from '../utils/logger.js';
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'vitasyn_secret_key_2025';
@@ -112,10 +113,10 @@ router.post('/analyze', async (req, res) => {
       report,
     });
   } catch (error) {
-    console.error('Eye analysis error:', error);
+    logError('Eye analysis error', error);
     return res.status(error.statusCode ? 502 : 500).json({
       success: false,
-      message: error.message || 'Failed to generate the eye report with Gemini.',
+      message: 'Server error',
     });
   }
 });

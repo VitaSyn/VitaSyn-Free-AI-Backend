@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { createClerkClient, verifyToken } from '@clerk/backend';
 import { User } from '../models/User.js';
 import { LoginOtp } from '../models/LoginOtp.js';
+import { logError, logWarning } from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -13,6 +14,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'vitasyn_secret_key_2025';
 const SALT_ROUNDS = 12;
 const PHONE_OTP_CODE = '123456';
 const LOGIN_OTP_TTL_MS = 2 * 60 * 1000;
+const CLERK_CLOCK_SKEW_MS = 30 * 1000;
 
 // In-memory fallback user store when MongoDB is not connected
 const memUsers = [];
@@ -176,7 +178,7 @@ async function sendLoginOtp(req, res) {
         await sendLoginOtpEmail(login.identifier, code);
       } catch (err) {
         await removeLoginOtp(login.identifier);
-        console.error('Login OTP email delivery error:', err.message);
+        logError('Login OTP email delivery error', err);
         return res.status(502).json({ success: false, message: 'Could not send the email OTP. Please try again.' });
       }
     }
@@ -187,7 +189,7 @@ async function sendLoginOtp(req, res) {
       message: login.kind === 'email' ? 'OTP sent to your email.' : 'Use 123456 to verify your phone number.',
     });
   } catch (err) {
-    console.error('Login OTP creation error:', err.message);
+    logError('Login OTP creation error', err);
     return res.status(500).json({ success: false, message: 'Could not send an OTP. Please try again.' });
   }
 }
@@ -262,7 +264,7 @@ async function verifyLoginOtp(req, res) {
 
     return res.json(createAppSession(user));
   } catch (err) {
-    console.error('Login OTP verification error:', err.message);
+    logError('Login OTP verification error', err);
     return res.status(500).json({ success: false, message: 'Could not verify the OTP. Please try again.' });
   }
 }
@@ -294,7 +296,10 @@ router.post('/google/session', async (req, res) => {
   }
 
   try {
-    const claims = await verifyToken(sessionToken, { secretKey });
+    const claims = await verifyToken(sessionToken, {
+      secretKey,
+      clockSkewInMs: CLERK_CLOCK_SKEW_MS,
+    });
     if (!claims.sub) {
       return res.status(401).json({ success: false, message: 'Invalid Clerk session.' });
     }
@@ -344,7 +349,7 @@ router.post('/google/session', async (req, res) => {
 
     return res.json(createAppSession(user));
   } catch (err) {
-    console.error('Clerk session exchange error:', err.message);
+    logError('Clerk session exchange error', err);
     return res.status(401).json({ success: false, message: 'Could not verify your social sign-in. Please try again.' });
   }
 });
@@ -387,7 +392,7 @@ router.post('/profile', async (req, res) => {
 
     return res.json(createAppSession(user));
   } catch (err) {
-    console.error('Profile update error:', err.message);
+    logError('Profile update error', err);
     return res.status(500).json({ success: false, message: 'Could not save your profile. Please try again.' });
   }
 });
@@ -464,7 +469,7 @@ async function sendOtpEmail(email, otp) {
         `,
       });
     } catch (err) {
-      console.warn('SMTP Send Warning (OTP logged to server console):', err.message);
+      logWarning('SMTP Send Warning (OTP logged to server console)', err);
     }
   }
 }
@@ -522,7 +527,7 @@ router.post('/register', async (req, res) => {
       message: 'Registration successful.',
     });
   } catch (err) {
-    console.error('Register error:', err);
+    logError('Register error', err);
     return res.status(500).json({ success: false, message: 'Registration failed. Try again.' });
   }
 });
@@ -589,7 +594,7 @@ router.post('/login', async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('Login error:', err);
+    logError('Login error', err);
     return res.status(500).json({ success: false, message: 'Login failed. Try again.' });
   }
 });
@@ -625,7 +630,7 @@ router.post('/forgot-password/verify-email', async (req, res) => {
       message: 'Email verified. Please enter the last 4 digits of your registered mobile number.',
     });
   } catch (err) {
-    console.error('Verify email error:', err);
+    logError('Verify email error', err);
     return res.status(500).json({ success: false, message: 'Error checking email.' });
   }
 });
@@ -683,7 +688,7 @@ router.post('/forgot-password/verify-phone', async (req, res) => {
       message: 'Temporary 6-digit OTP sent to your registered email. Valid for 5 minutes.',
     });
   } catch (err) {
-    console.error('Verify phone error:', err);
+    logError('Verify phone error', err);
     return res.status(500).json({ success: false, message: 'Error sending OTP.' });
   }
 });
@@ -721,7 +726,7 @@ router.post('/forgot-password/verify-otp', async (req, res) => {
       message: 'OTP verified successfully.',
     });
   } catch (err) {
-    console.error('Verify OTP error:', err);
+    logError('Verify OTP error', err);
     return res.status(500).json({ success: false, message: 'Error verifying OTP.' });
   }
 });
@@ -773,7 +778,7 @@ router.post('/forgot-password/reset-password', async (req, res) => {
       message: 'Password updated successfully. Redirecting to login...',
     });
   } catch (err) {
-    console.error('Reset password error:', err);
+    logError('Reset password error', err);
     return res.status(500).json({ success: false, message: 'Error resetting password.' });
   }
 });
@@ -822,7 +827,7 @@ router.post('/add-result', async (req, res) => {
 
     return res.json({ success: true, message: 'Result saved to user profile.' });
   } catch (err) {
-    console.error('Add result error:', err);
+    logError('Add result error', err);
     return res.status(500).json({ success: false, message: 'Failed to save result.' });
   }
 });
@@ -856,7 +861,7 @@ router.get('/my-results', async (req, res) => {
 
     return res.json({ success: true, data: results });
   } catch (err) {
-    console.error('My results error:', err);
+    logError('My results error', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch results.' });
   }
 });
