@@ -69,3 +69,6 @@ vitasyn:
     jwks-url: ${CLERK_JWKS_URL:}
     issuer: ${CLERK_ISSUER:}
     secret-key: ${CLERK_SECRET_KEY:}
+  pdf-renderer:
+    url: ${PDF_RENDERER_URL:}
+    token: ${PDF_RENDERER_TOKEN:}
