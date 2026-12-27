@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+target/
+*.jar
 
 # Editor directories and files
 .vscode/*
@@ -24,3 +26,6 @@ dist-ssr
 *.sw?
 
 .env
+.env.*
+.old.env
+!.env.example

@@ -1,0 +1,59 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-stacktrace: never
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/html,text/css,application/javascript
+
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: vitasyn-api
+  datasource:
+    url: ${DATABASE_URL:${SPRING_DATASOURCE_URL}}
+    username: ${DATABASE_USERNAME:${SPRING_DATASOURCE_USERNAME}}
+    password: ${DATABASE_PASSWORD:${SPRING_DATASOURCE_PASSWORD}}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000
+      validation-timeout: 3000
+      data-source-properties:
+        sslmode: ${DB_SSLMODE:verify-full}
+  flyway:
+    enabled: true
+    validate-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 16MB
+  jackson:
+    default-property-inclusion: non_null
+
+vitasyn:
+  security:
+    jwt-secret: ${JWT_SECRET}
+    jwt-ttl: ${JWT_TTL:PT2H}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+  mail:
+    enabled: ${SMTP_ENABLED:false}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:}
+  ollama:
+    base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+    model: ${OLLAMA_VISION_MODEL:}
+    timeout: ${OLLAMA_TIMEOUT:PT2M}
+  twilio:
+    account-sid: ${TWILIO_ACCOUNT_SID:}
+    auth-token: ${TWILIO_AUTH_TOKEN:}
+    from-number: ${TWILIO_FROM_NUMBER:}
+  clerk:
+    jwks-url: ${CLERK_JWKS_URL:}
+    issuer: ${CLERK_ISSUER:}
+    secret-key: ${CLERK_SECRET_KEY:}
