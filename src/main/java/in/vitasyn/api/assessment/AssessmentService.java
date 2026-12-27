@@ -21,6 +21,8 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -29,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AssessmentService {
+    private static final Logger LOG = LoggerFactory.getLogger(AssessmentService.class);
     private static final Map<Integer, String> HAIR_STAGE_LABELS = Map.of(
             1, "Full hair",
             2, "Hair with small gaps",
@@ -121,10 +124,12 @@ public class AssessmentService {
             response = ollama.post().uri(URI.create(endpoint)).contentType(MediaType.APPLICATION_JSON)
                     .body(request).retrieve().body(Map.class);
         } catch (RestClientResponseException exception) {
+            LOG.warn("Ollama image verification returned HTTP {}", exception.getStatusCode().value());
             HttpStatus status = exception.getStatusCode().value() == 404
                     ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
             throw new ApiException(status, "Image verification is temporarily unavailable.");
         } catch (Exception exception) {
+            LOG.error("Could not reach the configured image-verification service.", exception);
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Could not reach the configured image-verification service.");
         }
