@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,14 @@ public class TokenService {
     }
 
     public String issue(String userId, String email) {
+        return issueSession(userId, email).token();
+    }
+
+    public IssuedSession issueSession(String userId, String email) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        String sessionId = UUID.randomUUID().toString();
+        String token = Jwts.builder()
+                .id(sessionId)
                 .subject(userId)
                 .issuer("vitasyn-api")
                 .claim("purpose", "access")
@@ -34,6 +41,7 @@ public class TokenService {
                 .expiration(Date.from(now.plus(properties.getSecurity().getJwtTtl())))
                 .signWith(signingKey)
                 .compact();
+        return new IssuedSession(sessionId, token);
     }
 
     public String issueHairVerification(String userId, int hairStage, String description) {
@@ -68,6 +76,10 @@ public class TokenService {
     }
 
     public String requireUserId(String authorization) {
+        return requireAccessSession(authorization).userId();
+    }
+
+    public AccessSession requireAccessSession(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Please sign in again.");
         }
@@ -77,10 +89,11 @@ public class TokenService {
                     .require("purpose", "access")
                     .build()
                     .parseSignedClaims(authorization.substring(7)).getPayload();
-            if (claims.getSubject() == null || claims.getSubject().isBlank()) {
+            if (claims.getSubject() == null || claims.getSubject().isBlank()
+                    || claims.getId() == null || claims.getId().isBlank()) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or expired token.");
             }
-            return claims.getSubject();
+            return new AccessSession(claims.getSubject(), claims.getId());
         } catch (JwtException | IllegalArgumentException exception) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or expired token.");
         }
@@ -89,4 +102,7 @@ public class TokenService {
     public Map<String, Object> session(String token, Map<String, Object> user) {
         return Map.of("success", true, "token", token, "user", user);
     }
+
+    public record IssuedSession(String sessionId, String token) { }
+    public record AccessSession(String userId, String sessionId) { }
 }

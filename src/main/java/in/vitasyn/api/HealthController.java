@@ -2,6 +2,7 @@ package in.vitasyn.api;
 
 import java.time.Instant;
 import java.util.Map;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +16,7 @@ public class HealthController {
     }
 
     @GetMapping("/")
+    @Cacheable(cacheNames = "api-metadata", key = "'root'")
     public Map<String, Object> root() {
         return Map.of(
                 "name", "VitaSyn Free AI API",

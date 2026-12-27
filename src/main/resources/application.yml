@@ -1,6 +1,10 @@
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
   error:
     include-message: never
     include-stacktrace: never
@@ -24,6 +28,14 @@ spring:
       validation-timeout: 3000
       data-source-properties:
         sslmode: ${DB_SSLMODE:verify-full}
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: ${REDIS_TIMEOUT:2s}
+  cache:
+    type: redis
+    redis:
+      time-to-live: ${REDIS_CACHE_TTL:PT1M}
   flyway:
     enabled: true
     validate-on-migrate: true

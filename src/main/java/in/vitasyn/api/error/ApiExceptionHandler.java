@@ -25,6 +25,12 @@ public class ApiExceptionHandler {
         body.put("success", false);
         if (exception.getCode() != null) body.put("code", exception.getCode());
         body.put("message", exception.getMessage());
+        if (exception.getRetryAfterSeconds() != null) {
+            body.put("retryAfterSeconds", exception.getRetryAfterSeconds());
+            return ResponseEntity.status(exception.getStatus())
+                    .header("Retry-After", Long.toString(exception.getRetryAfterSeconds()))
+                    .body(body);
+        }
         return ResponseEntity.status(exception.getStatus()).body(body);
     }
 

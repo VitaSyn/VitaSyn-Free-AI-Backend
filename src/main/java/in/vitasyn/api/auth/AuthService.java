@@ -11,6 +11,7 @@ import in.vitasyn.api.config.AppProperties;
 import in.vitasyn.api.data.DatabaseStore;
 import in.vitasyn.api.data.DatabaseStore.Challenge;
 import in.vitasyn.api.error.ApiException;
+import in.vitasyn.api.security.SessionActivityService;
 import in.vitasyn.api.security.TokenService;
 import in.vitasyn.api.util.Values;
 import java.net.URL;
@@ -46,6 +47,8 @@ public class AuthService {
     private final OtpDelivery delivery;
     private final PasswordEncoder passwordEncoder;
     private final AppProperties properties;
+    private final OtpAbuseProtection otpAbuseProtection;
+    private final SessionActivityService sessionActivity;
     private final RestClient restClient;
 
     public AuthService(
@@ -54,23 +57,29 @@ public class AuthService {
             OtpDelivery delivery,
             PasswordEncoder passwordEncoder,
             AppProperties properties,
+            OtpAbuseProtection otpAbuseProtection,
+            SessionActivityService sessionActivity,
             RestClient.Builder restClientBuilder) {
         this.store = store;
         this.tokens = tokens;
         this.delivery = delivery;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
+        this.otpAbuseProtection = otpAbuseProtection;
+        this.sessionActivity = sessionActivity;
         this.restClient = restClientBuilder.build();
     }
 
     public Map<String, Object> sendLoginOtp(Map<String, Object> body, String clientAddress) {
         LoginIdentifier login = normalizeIdentifier(Values.string(body, "identifier"));
+        otpAbuseProtection.assertVerificationAllowed(clientAddress);
         String rateKey = rateKey("otp", clientAddress);
         if (!store.allowRequest(rateKey, 30, 900)
                 || !store.allowRequest(rateKey("otp-recipient", login.value()), 3, 900)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many verification-code requests. Try again later.");
         }
+        long sendCount = otpAbuseProtection.recordSend(clientAddress);
         String code = newOtp();
         UUID challengeId = issueChallenge(login.value(), LOGIN_PURPOSE, code);
         try {
@@ -80,16 +89,19 @@ public class AuthService {
             store.deleteChallenge(challengeId);
             throw exception;
         }
-        return Map.of(
-                "success", true,
-                "expiresInSeconds", OTP_TTL_SECONDS,
-                "message", login.email() ? "OTP sent to your email." : "OTP sent to your phone.");
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("success", true);
+        response.put("expiresInSeconds", OTP_TTL_SECONDS);
+        response.put("resendsRemaining", Math.max(0, 3 - sendCount));
+        if (sendCount == 3) response.put("resendBlockedSeconds", 86_400);
+        response.put("message", login.email() ? "OTP sent to your email." : "OTP sent to your phone.");
+        return response;
     }
 
-    public Map<String, Object> verifyLoginOtp(Map<String, Object> body) {
+    public Map<String, Object> verifyLoginOtp(Map<String, Object> body, String clientAddress) {
         LoginIdentifier login = normalizeIdentifier(Values.string(body, "identifier"));
         String code = Values.string(body, "code");
-        verifyChallenge(login.value(), LOGIN_PURPOSE, code, true);
+        verifyChallenge(login.value(), LOGIN_PURPOSE, code, true, clientAddress);
         Map<String, Object> user;
         if (login.email()) {
             user = store.findUserByEmail(login.value());
@@ -190,6 +202,7 @@ public class AuthService {
 
     public Map<String, Object> verifyResetPhone(Map<String, Object> body, String clientAddress) {
         String email = requireEmail(Values.string(body, "email"));
+        otpAbuseProtection.assertVerificationAllowed(clientAddress);
         if (!store.allowRequest(rateKey("reset-ip", clientAddress), 30, 900)
                 || !store.allowRequest(rateKey("reset-email", email), 3, 900)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
@@ -207,6 +220,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MOBILE", "The phone number did not match.");
         }
         String code = newOtp();
+        otpAbuseProtection.recordSend(clientAddress);
         UUID challengeId = issueChallenge(email, RESET_PURPOSE, code, 300);
         try {
             delivery.sendEmail(email, code, "Password reset");
@@ -218,14 +232,14 @@ public class AuthService {
                 "message", "A verification code was sent to your registered email address.");
     }
 
-    public Map<String, Object> verifyResetOtp(Map<String, Object> body) {
+    public Map<String, Object> verifyResetOtp(Map<String, Object> body, String clientAddress) {
         String email = requireEmail(Values.string(body, "email"));
         String otp = Values.string(body, "otp");
-        verifyChallenge(email, RESET_PURPOSE, otp, false);
+        verifyChallenge(email, RESET_PURPOSE, otp, false, clientAddress);
         return Map.of("success", true, "message", "OTP verified successfully.");
     }
 
-    public Map<String, Object> resetPassword(Map<String, Object> body) {
+    public Map<String, Object> resetPassword(Map<String, Object> body, String clientAddress) {
         String email = requireEmail(Values.string(body, "email"));
         String otp = Values.string(body, "otp");
         String password = rawString(body, "newPassword");
@@ -237,12 +251,29 @@ public class AuthService {
         if (!password.equals(confirmation)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_MISMATCH", "Passwords do not match.");
         }
-        verifyChallenge(email, RESET_PURPOSE, otp, true);
+        verifyChallenge(email, RESET_PURPOSE, otp, true, clientAddress);
         Map<String, Object> user = store.findUserByEmail(email);
         if (user == null) throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
                 "No account was found for this email address.");
-        store.updatePassword(String.valueOf(user.get("user_id")), passwordEncoder.encode(password));
+        String userId = String.valueOf(user.get("user_id"));
+        sessionActivity.revokeAll(userId);
+        store.updatePassword(userId, passwordEncoder.encode(password));
         return Map.of("success", true, "message", "Password updated successfully.");
+    }
+
+    public Map<String, Object> otpStatus(String clientAddress) {
+        OtpAbuseProtection.Status status = otpAbuseProtection.status(clientAddress);
+        return Map.of(
+                "success", true,
+                "resendBlockedSeconds", status.resendBlockedSeconds(),
+                "verificationBlockedSeconds", status.verificationBlockedSeconds(),
+                "resendsRemaining", status.resendsRemaining());
+    }
+
+    public Map<String, Object> logout(String authorization) {
+        TokenService.AccessSession session = tokens.requireAccessSession(authorization);
+        sessionActivity.revoke(session.sessionId(), session.userId());
+        return Map.of("success", true);
     }
 
     public Map<String, Object> addResult(String authorization, Map<String, Object> body) {
@@ -345,9 +376,11 @@ public class AuthService {
     }
 
     private void verifyChallenge(
-            String identifier, String purpose, String code, boolean consume) {
+            String identifier, String purpose, String code, boolean consume, String clientAddress) {
+        otpAbuseProtection.assertVerificationAllowed(clientAddress);
         if (!code.matches("^\\d{6}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_OTP", "Enter the 6-digit verification code.");
+            otpAbuseProtection.recordFailedVerification(clientAddress);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_OTP", "The verification code is incorrect.");
         }
         Challenge challenge = store.findChallenge(identifier, purpose);
         if (challenge == null || !challenge.expiresAt().isAfter(Instant.now())) {
@@ -362,8 +395,10 @@ public class AuthService {
         }
         if (!MessageDigest.isEqual(challenge.codeHash(), hashCode(code))) {
             store.incrementChallengeAttempts(challenge.id());
+            otpAbuseProtection.recordFailedVerification(clientAddress);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_OTP", "The verification code is incorrect.");
         }
+        otpAbuseProtection.resetFailedVerifications(clientAddress);
         if (consume) store.deleteChallenge(challenge.id());
     }
 
@@ -427,8 +462,11 @@ public class AuthService {
 
     private Map<String, Object> session(Map<String, Object> user) {
         Map<String, Object> publicUser = DatabaseStore.publicUser(user);
-        return tokens.session(tokens.issue(
-                String.valueOf(user.get("user_id")), String.valueOf(user.get("email"))), publicUser);
+        String userId = String.valueOf(user.get("user_id"));
+        TokenService.IssuedSession issuedSession = tokens.issueSession(
+                userId, String.valueOf(user.get("email")));
+        sessionActivity.open(issuedSession.sessionId(), userId);
+        return tokens.session(issuedSession.token(), publicUser);
     }
 
     private String newOtp() {

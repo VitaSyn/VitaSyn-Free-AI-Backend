@@ -3,6 +3,7 @@ package in.vitasyn.api.assessment;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,14 +34,14 @@ public class AssessmentController {
     @PostMapping("/api/hair/analyze")
     public Map<String, Object> analyzeHair(
             @RequestHeader(value = "Authorization", required = false) String authorization,
-            @RequestBody Map<String, Object> body) {
+            @Valid @RequestBody HairAnalysisRequest body) {
         return assessments.analyzeHair(authorization, body);
     }
 
     @PostMapping("/api/eye/analyze")
     public Map<String, Object> analyzeEye(
             @RequestHeader(value = "Authorization", required = false) String authorization,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody EyeAnalysisRequest body,
             HttpServletRequest request) {
         return assessments.analyzeEye(authorization, body, request.getRemoteAddr());
     }

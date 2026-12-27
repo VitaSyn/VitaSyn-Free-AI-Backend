@@ -1,5 +1,6 @@
 package in.vitasyn.api.config;
 
+import in.vitasyn.api.security.SessionActivityInterceptor;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
@@ -38,7 +40,8 @@ public class RuntimeConfig {
     }
 
     @Bean
-    WebMvcConfigurer corsConfigurer(AppProperties properties) {
+    WebMvcConfigurer corsConfigurer(
+            AppProperties properties, SessionActivityInterceptor sessionActivityInterceptor) {
         List<String> allowedOrigins = Arrays.stream(
                         StringUtils.hasText(properties.getCors().getAllowedOrigins())
                                 ? properties.getCors().getAllowedOrigins().split(",")
@@ -57,6 +60,11 @@ public class RuntimeConfig {
                         .allowedMethods(HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.OPTIONS.name())
                         .allowedHeaders("Authorization", "Content-Type")
                         .maxAge(3600);
+            }
+
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(sessionActivityInterceptor).addPathPatterns("/api/**");
             }
         };
     }

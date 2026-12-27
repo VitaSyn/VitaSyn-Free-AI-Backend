@@ -31,6 +31,9 @@ class TokenServiceTest {
         String token = tokens.issue("user-123", "user@example.com");
 
         assertEquals("user-123", tokens.requireUserId("Bearer " + token));
+        assertEquals("user-123", tokens.requireAccessSession("Bearer " + token).userId());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                tokens.requireAccessSession("Bearer " + token).sessionId().length() > 0);
     }
 
     @Test

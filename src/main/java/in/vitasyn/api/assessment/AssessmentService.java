@@ -162,38 +162,35 @@ public class AssessmentService {
         return resultBody;
     }
 
-    public Map<String, Object> analyzeHair(String authorization, Map<String, Object> body) {
+    public Map<String, Object> analyzeHair(String authorization, HairAnalysisRequest request) {
         String userId = tokens.requireUserId(authorization);
         if (!store.allowRequest(rateKey("hair-report", userId), 20, 3600)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many report requests. Try again later.");
         }
-        String dryness = choice(body, "dryness", "dry", "normal", "oily");
-        String growthRate = choice(body, "growthRate", "fast", "medium", "slow");
-        String fallIntensity = choice(body, "hairFallIntensity", "none", "mild", "moderate", "severe");
-        String fallDuration = choice(body, "hairFallDuration", "under1month", "1to3months", "3to6months", "over6months");
-        String washFrequency = choice(body, "washFrequency", "0to1", "2to3", "4to5", "6to7");
-        String oilFrequency = choice(body, "oilFrequency", "never", "once", "2to3", "4plus");
-        String scalpType = choice(body, "scalpType", "dry", "normal", "oily", "unsure");
-        String rinseTemperature = choice(body, "rinseTemperature", "cold", "normal", "hot");
-        boolean itching = bool(body, "itching");
-        boolean dandruff = bool(body, "dandruff");
-        boolean headLice = bool(body, "headLice");
-        boolean recentTrigger = bool(body, "recentTrigger");
-        int stage = ranged(body, "hairStage", 1, 7);
-        String description = boundedString(body, "hairStageDescription", 1000);
-        String imageDescription = boundedString(body, "imageDescription", 1000);
-        String language = language(body);
-        String verificationToken = Values.string(body, "verificationToken");
+        String dryness = request.dryness();
+        String growthRate = request.growthRate();
+        String fallIntensity = request.hairFallIntensity();
+        String fallDuration = request.hairFallDuration();
+        String washFrequency = request.washFrequency();
+        String oilFrequency = request.oilFrequency();
+        String scalpType = request.scalpType();
+        String rinseTemperature = request.rinseTemperature();
+        boolean itching = request.itching();
+        boolean dandruff = request.dandruff();
+        boolean headLice = request.headLice();
+        boolean recentTrigger = request.recentTrigger();
+        int stage = request.hairStage();
+        String description = request.hairStageDescription().trim();
+        String imageDescription = request.imageDescription();
+        String language = request.language();
+        String verificationToken = request.verificationToken();
         Map<String, Object> verified = tokens.requireHairVerification(verificationToken, userId);
         if (stage != Values.integer(verified, "hairStage", -1)
-                || !description.equals(Values.string(verified, "description"))
-                || !Values.bool(body, "isHairDetected")) {
+                || !description.equals(String.valueOf(verified.getOrDefault("description", "")))
+                || !request.isHairDetected()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Please verify a suitable hair photo again before generating the report.");
-        }
-        if (stage < 1 || stage > 7) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "A valid visual hair stage is required.");
         }
         int hairStageScore = (int) Math.round(((7 - stage) / 6.0) * 40);
         int fallDeduction = switch (fallIntensity) {
@@ -275,30 +272,38 @@ public class AssessmentService {
     }
 
     public Map<String, Object> analyzeEye(
-            String authorization, Map<String, Object> body, String clientAddress) {
+            String authorization, EyeAnalysisRequest request, String clientAddress) {
         String userId = StringUtils.hasText(authorization) ? tokens.requireUserId(authorization) : null;
         if (!store.allowRequest(rateKey("eye-report", clientAddress), 30, 3600)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many report requests. Try again later.");
         }
-        int colorStages = ranged(body, "colorStagesPassed", 0, 10);
-        int colorPoints = ranged(body, "colorPoints", 0, 100);
-        int acuity = ranged(body, "acuityScore", 0, 15);
-        Integer left = optionalRanged(body, "leftEyeScore", 0, 5);
-        Integer right = optionalRanged(body, "rightEyeScore", 0, 5);
-        Integer both = optionalRanged(body, "bothEyesScore", 0, 5);
-        boolean dryEyes = bool(body, "dryEyes");
-        boolean havePower = bool(body, "havePower");
-        String powerType = havePower ? choice(body, "powerType", "positive", "negative") : "none";
-        String screenTime = optionalChoice(body, "screenTime", "below1", "1to3", "above3");
-        boolean usingPhoneAtNight = bool(body, "usingPhoneAtNight");
-        boolean irritation = bool(body, "eyeIrritationDuringTest");
-        boolean watery = bool(body, "wateryEyesDuringTest");
-        boolean headache = bool(body, "headacheAfterScreenUse");
-        boolean blurry = bool(body, "blurryVisionAfterProlongedUse");
+        int colorStages = request.colorStagesPassed();
+        int colorPoints = request.colorPoints();
+        int acuity = request.acuityScore();
+        Integer left = request.leftEyeScore();
+        Integer right = request.rightEyeScore();
+        Integer both = request.bothEyesScore();
+        boolean dryEyes = request.dryEyes();
+        boolean havePower = request.havePower();
+        String powerType = request.powerType();
+        String screenTime = request.screenTime();
+        boolean usingPhoneAtNight = request.usingPhoneAtNight();
+        boolean irritation = request.eyeIrritationDuringTest();
+        boolean watery = request.wateryEyesDuringTest();
+        boolean headache = request.headacheAfterScreenUse();
+        boolean blurry = request.blurryVisionAfterProlongedUse();
         int symptomCount = (usingPhoneAtNight ? 1 : 0) + (irritation ? 1 : 0)
                 + (watery ? 1 : 0) + (headache ? 1 : 0) + (blurry ? 1 : 0);
-        String language = language(body);
+        if (colorPoints != colorStages * 10
+                || acuity != left + right + both
+                || dryEyes != (irritation || watery)
+                || symptomCount != request.symptomCount()
+                || (havePower && powerType.equals("none"))
+                || (!havePower && !powerType.equals("none"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Assessment answers are inconsistent.");
+        }
+        String language = request.language();
         int score = (int) Math.round((colorStages / 10.0) * 55 + (acuity / 15.0) * 45);
         if (dryEyes) score -= 8;
         if (havePower) score -= 6;
@@ -488,51 +493,6 @@ public class AssessmentService {
                 && bytes[3] == 'F' && bytes[8] == 'W' && bytes[9] == 'E'
                 && bytes[10] == 'B' && bytes[11] == 'P') return "image/webp";
         return null;
-    }
-
-    private String choice(Map<String, Object> body, String key, String... options) {
-        String value = Values.string(body, key);
-        for (String option : options) if (option.equals(value)) return value;
-        throw new ApiException(HttpStatus.BAD_REQUEST, "Please answer all assessment questions.");
-    }
-
-    private String optionalChoice(Map<String, Object> body, String key, String... options) {
-        Object value = body.get(key);
-        if (value == null || String.valueOf(value).isBlank()) return null;
-        return choice(body, key, options);
-    }
-
-    private boolean bool(Map<String, Object> body, String key) {
-        Object value = body.get(key);
-        if (value == null) return false;
-        if (value instanceof Boolean booleanValue) return booleanValue;
-        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid assessment answer.");
-    }
-
-    private int ranged(Map<String, Object> body, String key, int minimum, int maximum) {
-        int value = Values.integer(body, key, Integer.MIN_VALUE);
-        if (value < minimum || value > maximum) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid value for " + key + ".");
-        }
-        return value;
-    }
-
-    private Integer optionalRanged(Map<String, Object> body, String key, int minimum, int maximum) {
-        if (body.get(key) == null) return null;
-        return ranged(body, key, minimum, maximum);
-    }
-
-    private String boundedString(Map<String, Object> body, String key, int maxLength) {
-        String value = Values.string(body, key);
-        if (value.length() > maxLength) throw new ApiException(HttpStatus.BAD_REQUEST, "Assessment text is too long.");
-        return value;
-    }
-
-    private String language(Map<String, Object> body) {
-        String language = Values.string(body, "language");
-        if (language.isBlank()) return "en";
-        if (language.equals("en") || language.equals("ta")) return language;
-        throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported report language.");
     }
 
     private String hairCondition(

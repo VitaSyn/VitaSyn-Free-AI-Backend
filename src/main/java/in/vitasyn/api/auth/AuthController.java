@@ -29,8 +29,26 @@ public class AuthController {
     }
 
     @PostMapping("/otp/verify")
-    public Map<String, Object> verifyOtp(@RequestBody Map<String, Object> body) {
-        return auth.verifyLoginOtp(body);
+    public Map<String, Object> verifyOtp(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return auth.verifyLoginOtp(body, request.getRemoteAddr());
+    }
+
+    @GetMapping("/otp/status")
+    public Map<String, Object> otpStatus(HttpServletRequest request) {
+        return auth.otpStatus(request.getRemoteAddr());
+    }
+
+    @GetMapping("/session")
+    public Map<String, Object> session(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        tokens.requireUserId(authorization);
+        return Map.of("success", true);
+    }
+
+    @PostMapping("/logout")
+    public Map<String, Object> logout(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return auth.logout(authorization);
     }
 
     @PostMapping("/phone/send-otp")
@@ -41,11 +59,12 @@ public class AuthController {
     }
 
     @PostMapping("/phone/verify-otp")
-    public Map<String, Object> verifyPhoneOtp(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> verifyPhoneOtp(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
         String phone = String.valueOf(body.getOrDefault("phone", "")).replaceAll("\\D", "");
         String code = String.valueOf(body.getOrDefault("code", body.getOrDefault("otp", "")));
         if (phone.length() > 10) phone = phone.substring(phone.length() - 10);
-        return auth.verifyLoginOtp(Map.of("identifier", phone, "code", code));
+        return auth.verifyLoginOtp(Map.of("identifier", phone, "code", code), request.getRemoteAddr());
     }
 
     @PostMapping("/register")
@@ -84,13 +103,15 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password/verify-otp")
-    public Map<String, Object> verifyResetOtp(@RequestBody Map<String, Object> body) {
-        return auth.verifyResetOtp(body);
+    public Map<String, Object> verifyResetOtp(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return auth.verifyResetOtp(body, request.getRemoteAddr());
     }
 
     @PostMapping("/forgot-password/reset-password")
-    public Map<String, Object> resetPassword(@RequestBody Map<String, Object> body) {
-        return auth.resetPassword(body);
+    public Map<String, Object> resetPassword(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return auth.resetPassword(body, request.getRemoteAddr());
     }
 
     @PostMapping("/add-result")
